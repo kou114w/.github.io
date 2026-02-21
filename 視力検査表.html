@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>距離→視力 換算（新型視力計）</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif; line-height: 1.6; margin: 18px; }
+    .card { max-width: 680px; padding: 16px; border: 1px solid #ddd; border-radius: 10px; }
+    label { display:block; margin-top: 10px; }
+    input, button, select { font-size: 16px; padding: 10px; margin-top: 6px; }
+    input { width: 100%; box-sizing: border-box; }
+    button { cursor: pointer; }
+    .row { display:flex; gap:10px; align-items:end; flex-wrap:wrap; }
+    .row > div { flex: 1; min-width: 180px; }
+    .out { margin-top: 12px; padding: 12px; background: #f7f7f7; border-radius: 10px; }
+    .warn { color: #b00020; }
+    .small { color:#555; font-size: 13px; }
+    code { background:#eee; padding: 2px 4px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>距離 → 視力 換算（新型視力計）</h2>
+
+    <div class="row">
+      <div>
+        <label for="distance">距離</label>
+        <input id="distance" inputmode="decimal" placeholder="例：29" />
+      </div>
+      <div>
+        <label for="unit">単位</label>
+        <select id="unit">
+          <option value="cm" selected>cm</option>
+          <option value="m">m</option>
+        </select>
+      </div>
+      <div>
+        <button id="calc">計算</button>
+      </div>
+    </div>
+
+    <div id="result" class="out" aria-live="polite">
+      距離を入力して「計算」を押してください。
+    </div>
+
+    <p class="small">
+      前提：距離換算表（新型視力計）は 20cm→0.1、40cm→0.2…、700cm→3.5 の対応。
+      本ページはその規則に基づく換算です（医療的診断ではありません）。
+    </p>
+  </div>
+
+<script>
+(function(){
+  // 表の定義（cm, 視力）
+  const table = [
+    [20,0.1],[40,0.2],[60,0.3],[80,0.4],[100,0.5],
+    [120,0.6],[140,0.7],[160,0.8],[180,0.9],[200,1.0],
+    [220,1.1],[240,1.2],[260,1.3],[280,1.4],[300,1.5],
+    [320,1.6],[340,1.7],[360,1.8],[380,1.9],[400,2.0],
+    [420,2.1],[440,2.2],[460,2.3],[480,2.4],[500,2.5],
+    [520,2.6],[540,2.7],[560,2.8],[580,2.9],[600,3.0],
+    [620,3.1],[640,3.2],[660,3.3],[680,3.4],[700,3.5],
+  ];
+
+  const distanceEl = document.getElementById('distance');
+  const unitEl = document.getElementById('unit');
+  const resultEl = document.getElementById('result');
+  const calcBtn = document.getElementById('calc');
+
+  function toCm(value, unit){
+    if (!isFinite(value)) return NaN;
+    return unit === 'm' ? value * 100 : value;
+  }
+
+  function clamp(x, lo, hi){
+    return Math.min(Math.max(x, lo), hi);
+  }
+
+  function nearestRow(distanceCm){
+    // 最も近い行を返す
+    let best = table[0];
+    let bestDiff = Math.abs(distanceCm - best[0]);
+    for (const row of table){
+      const d = Math.abs(distanceCm - row[0]);
+      if (d < bestDiff){
+        bestDiff = d;
+        best = row;
+      }
+    }
+    return best; // [cm, acuity]
+  }
+
+  function compute(){
+    const raw = Number(String(distanceEl.value).trim().replace(',', '.'));
+    const unit = unitEl.value;
+    const cm = toCm(raw, unit);
+
+    if (!isFinite(cm) || cm <= 0){
+      resultEl.innerHTML = '<span class="warn">数値を正しく入力してください。</span>';
+      return;
+    }
+
+    // 厳密換算：視力 = 距離cm / 200
+    const exact = cm / 200;
+
+    // 表(0.1刻み)相当：小数1桁に丸め
+    const tableLike = Math.round(exact * 10) / 10;
+
+    // 小数2桁（会話での 29cm→0.145→約0.15 のような表示）
+    const twoDec = Math.round(exact * 100) / 100;
+
+    // 近い表の行
+    const near = nearestRow(cm);
+
+    // 範囲警告
+    const min = table[0][0], max = table[table.length-1][0];
+    let warn = '';
+    if (cm < min || cm > max){
+      warn = `<div class="warn">注意：表の想定範囲（${min}〜${max}cm）外です。参考値として計算しています。</div>`;
+    }
+
+    resultEl.innerHTML =
+      `${warn}
+       <div>入力：${cm.toFixed(1)} cm</div>
+       <div>視力（厳密値）：${exact.toFixed(3)}</div>
+       <div>視力（小数2桁）：${twoDec.toFixed(2)}</div>
+       <div>視力（表0.1刻み相当）：${tableLike.toFixed(1)}</div>
+       <div>近い表の行：${near[0]} cm → ${near[1].toFixed(1)}</div>
+       <div class="small">式：視力 = 距離cm ÷ 200</div>`;
+  }
+
+  calcBtn.addEventListener('click', compute);
+  distanceEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') compute();
+  });
+})();
+</script>
+</body>
+</html>
